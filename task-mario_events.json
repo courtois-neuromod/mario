@@ -109,12 +109,10 @@
       "DOWN": "Action/Down",
       "LEFT": "Action/Left",
       "RIGHT": "Action/Right",
-      "SELECT": "Action/Select",
-      "START": "Action/Start",
       "UP": "Action/Up"
     }
   },
   "stim_file": {
-    "Description": "Path to the .mp4 replay of the repetition. Set on the Repetition row only; every other event falls inside exactly one of those windows. Per-repetition metadata (phase, IndexInRun, IndexGlobal, IndexLevel, Outcome) live in the matching game_replays/*_summary.json."
+    "Description": "Path to the .mp4 replay of the repetition. Set on the Repetition row only; every other event falls inside exactly one of those windows."
   }
 }
