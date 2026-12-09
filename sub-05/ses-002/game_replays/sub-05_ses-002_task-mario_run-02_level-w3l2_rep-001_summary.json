@@ -8,7 +8,7 @@
     "IndexGlobal": 36,
     "IndexLevel": 1,
     "Phase": "discovery",
-    "Outcome": "failed/killed",
+    "Outcome": "failed",
     "Duration": 69.76666666666667,
     "FrameCount": 4186,
     "ScoreGained": 3120,
