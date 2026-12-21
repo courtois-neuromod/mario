@@ -9,13 +9,12 @@ import os.path as op
 #: have zero rows are reported as "never occurred". Keep this honest: "not implemented"
 #: means the pipeline has no detector for it.
 NOT_EMITTED = {
-    "PlayerDied/Timeout": "implemented (death routine with the timer at 0); no "
-                          "subject ever ran out of time",
+    "PlayerDamaged": "legacy variables without contact signals",
+    "PlayerDied/Enemy": "legacy variables without contact signals",
     "EnemyAttack/{enemy_type}": "not implemented (no verified RAM signal)",
     "ProjectileOnScreen/{projectile_type}": "implemented for Bowser's flames (id "
-                                            "0x15) but the flame never passes the "
-                                            "visibility test; not yet resolved",
-    "ShellStartedMoving": "not implemented for SMB1",
+                                            "0x15); the dataset has no castle level, so "
+                                            "no slot ever holds one",
     "CheckpointReached": "deliberately not emitted: `HalfwayPage` is written at a "
                          "death past the midpoint, not at the crossing",
     "LevelRestarted": "not applicable: an SMB1 repetition spans all its lives, and "

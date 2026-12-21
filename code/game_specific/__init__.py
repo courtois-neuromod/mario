@@ -15,6 +15,10 @@ GAME = Game(
     game_id="SuperMarioBros-Nes",
     frame_rate=generator.FRAME_RATE,
     vocabulary=VOCABULARY,
+    families={"SceneryOnScreen": {
+        "Description": "The first frame a landmark comes into view.",
+        "Qualifiers": ("landmark",),
+    }},
     buttons=generator.BUTTON_ACTIONS,
     type_descriptions=TYPE_DESCRIPTIONS,
     generate=generator.generate,
