@@ -16,7 +16,18 @@ from videogames_utils.events.ram import Candidate, candidate_array
 # data.json under the (misleading) name "powerup_yes_no", Enemy_Flag[0..4] under
 # "enemy_drawn15".."enemy_drawn19", and Enemy_State[0..5] under "enemy_kill30".."enemy_kill35".
 
+# Contact markers and bounding boxes observed in the replay audit.
+MISC_BOX_START = 9
 SMB1_CANDIDATES: List[Candidate] = [
+    *candidate_array("piranha_rest_y", 0x434, 6, "|u1", "PiranhaPlantDownYPos",
+                     "lower stop, meaningful only while this slot holds a live plant"),
+    *candidate_array("fireball_state", 0x24, 2, "|u1", "Fireball_State",
+                     "0x80 on the first frame of an explosion"),
+    *candidate_array("hit_enemy", 0x491, 6, "|u1", "Enemy_CollisionBits"),
+    *candidate_array("hit_misc", 0x6be, 9, "|u1", "Misc_CollisionFlag"),
+    *candidate_array("hit_misc_state", 0x2a, 9, "|u1", "Misc_State"),
+    *[Candidate(f"hit_box_{i}", 0x4ac + 2 * i, "<u2", f"BoundingBoxWord[{i}]")
+      for i in range(2 * (MISC_BOX_START + 9))],
     *candidate_array("enemy_id", 0x16, 6, "|u1", "Enemy_ID", "enemy type per slot"),
     Candidate("enemy_drawn20", 0x14, "|u1", "Enemy_Flag[5]", "6th Enemy_Flag slot"),
     *candidate_array("enemy_x", 0x87, 6, "|u1", "Enemy_X_Position", "screen X per slot"),
@@ -80,7 +91,7 @@ SMB1_CANDIDATES: List[Candidate] = [
 #: empirically against mariostars replays: 13=PiranhaPlant, 6=Goomba, 2=BuzzyBeetle,
 #: 0=GreenKoopa, 14=GreenParatroopa, 48=FlagpoleFlag, 49=StarFlag).
 SMB1_ENEMY_IDS: Dict[int, str] = {
-    0x00: "GreenKoopa", 0x01: "Unknown0x01", 0x02: "BuzzyBeetle", 0x03: "RedKoopa",
+    0x00: "GreenKoopa", 0x01: "RedKoopa", 0x02: "BuzzyBeetle", 0x03: "RedKoopa",
     0x04: "Unknown0x04", 0x05: "HammerBro", 0x06: "Goomba", 0x07: "Blooper",
     0x08: "BulletBill", 0x09: "Unknown0x09", 0x0A: "GreyCheepCheep",
     0x0B: "RedCheepCheep", 0x0C: "Podoboo", 0x0D: "PiranhaPlant",
@@ -116,13 +127,10 @@ SMB1_SPAWNER_IDS = frozenset({0x17, 0x18, 0x34})
 #: The two ids a Bullet Bill can occupy: 0x08 when spawned by a frenzy and 0x33 when
 #: fired from a cannon. Both are the same object -- measured over 120 mario replays,
 #: runs of either id move at a median 1.5 px/frame, and 0x33 accounts for the large
-#: majority (331 flying runs vs 90 for 0x08; on mariostars 283 vs 43). 0x33 was
-#: previously classed as a spawner, which discarded most of the Bullet Bills in both
-#: datasets outright.
+#: majority (331 flying runs vs 90 for 0x08; on mariostars 283 vs 43).
 #:
-#: The id is shared with the stationary cannon object, which sits in a slot without
-#: moving. Where per-slot X is available (NES) a motion test separates them; see
-#: ``smb1._is_flying_bullet``.
+#: A bullet whose position is the same on every frame of its track gets no row; see
+#: ``generator._is_flying_bullet``.
 SMB1_BULLET_IDS = frozenset({0x08, 0x33})
 
 #: SMB1 ids that are projectiles rather than enemies proper. Bullet Bills are NOT here:

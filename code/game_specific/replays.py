@@ -1,7 +1,8 @@
 """The Super Mario Bros. parts of the replay pipeline (:mod:`videogames_utils.replays`): the
 game's own ``_summary.json`` fields and the protocol phases.
 
-The counting functions are those of the former ``code/replays/generate_replays.py``.
+The counts of ``SUMMARY_COUNTS`` are numbers of rows of the repetition's events, so the
+summary and the events cannot disagree on them. ``LivesLost`` is read from the life counter.
 """
 
 from __future__ import annotations
@@ -11,72 +12,65 @@ import numpy as np
 from .generator import FRAME_RATE
 
 
-def _calculate_distance_traveled(repetition_variables):
-    """Calculate total X distance traveled."""
-    start_x = (repetition_variables["xscrollLo"][0] +
-               (256 * repetition_variables["xscrollHi"][0]))
-    end_x = (repetition_variables["xscrollLo"][-1] +
-             (256 * repetition_variables["xscrollHi"][-1]))
-    return end_x - start_x
+#: Count field of the summary -> the rows it counts (a name ending with ``/`` is a family),
+#: in the order the fields are written. ``validation.py`` checks each count against the
+#: rows of the events file.
+SUMMARY_COUNTS = {
+    # Hits that cost a power-up or a life. A fall or a timeout is not a hit.
+    "HitsTaken": ("PlayerDamaged", "PlayerDied/Enemy",
+                  "PlayerDamaged/", "PlayerDied/Enemy/"),
+    # Enemies defeated, whatever the method.
+    "EnemiesDefeated": ("EnemyDefeated/",),
+    # Stomps on an enemy: those that defeat it and those that leave it in play (a Koopa or
+    # a Buzzy Beetle into its shell, a moving shell stopped, the wings of a Koopa removed).
+    "EnemiesStomped": ("EnemyDefeated/Stomp/", "EnemyHit/"),
+    # The game's counter restarts at 0 when it reaches 100; the field does not.
+    "CoinsCollected": ("ItemCollected/Coin",),
+    # Mushrooms, fire flowers and stars. A 1-Up grants a life and is counted separately.
+    "PowerupsCollected": ("ItemCollected/Mushroom", "ItemCollected/FireFlower",
+                          "ItemCollected/Star", "ItemCollected/Powerup"),
+    "BricksSmashed": ("BlockSmashed",),
+}
 
 
-def _count_enemy_kills_for_slot(repetition_variables, slot_idx):
-    """Count kills for a specific enemy slot."""
-    kill_count = 0
-    enemy_key = f"enemy_kill3{slot_idx}"
-
-    for idx, val in enumerate(repetition_variables[enemy_key][:-1]):
-        if val in [4, 34, 132]:
-            if repetition_variables[enemy_key][idx + 1] != val:
-                if slot_idx == 5 and repetition_variables["powerup_yes_no"] == 0:
-                    kill_count += 1
-                elif slot_idx != 5:
-                    kill_count += 1
-    return kill_count
+def count_rows(events, *prefixes) -> int:
+    """Rows of the repetition's events whose type is, or starts with, one of ``prefixes``
+    (a prefix ends with ``/``)."""
+    if not len(events):
+        return 0
+    types = events["trial_type"].astype(str)
+    exact = tuple(p for p in prefixes if not p.endswith("/"))
+    families = tuple(p for p in prefixes if p.endswith("/"))
+    return int((types.isin(exact) | (types.str.startswith(families) if families else False)).sum())
 
 
-def count_kills(repetition_variables):
-    """Count total enemies killed during replay."""
-    return sum(_count_enemy_kills_for_slot(repetition_variables, i) for i in range(6))
+def lives_lost(lives) -> int:
+    """Lives lost during the repetition: the decrements of the life counter. A 1-up does
+    not cancel a death. Each ``PlayerDied/*`` event is followed by one decrement, unless
+    the recording stops before the game takes the life (never in this dataset)."""
+    return sum(1 for before, after in zip(lives, lives[1:]) if after < before)
 
 
-def count_powerups_collected(repetition_variables):
-    """Count powerups collected during replay."""
-    powerup_count = 0
+def distance_traveled(repvars) -> int:
+    """How far into the level the player got, in pixels: the farthest position of the
+    screen's left edge, from where it was on the first frame. After a death the level
+    restarts further back, so this is not where the repetition ended.
 
-    for idx, val in enumerate(repetition_variables["player_state"][:-1]):
-        if val in [9, 12, 13]:
-            if repetition_variables["player_state"][idx + 1] != val:
-                powerup_count += 1
-    return powerup_count
-
-def _count(events, *trial_types) -> int:
-    """Rows of the repetition's events with one of ``trial_types``."""
-    return int(events["trial_type"].isin(trial_types).sum()) if len(events) else 0
-
-
-def hits_taken(events) -> int:
-    """Hits that cost a power-up or a life. A fall or a timeout is not a hit."""
-    return _count(events, "PlayerDamaged", "PlayerDied/Enemy")
-
-
-def bricks_smashed(events) -> int:
-    """Bricks broken, as in the events (``BlockSmashed``)."""
-    return _count(events, "BlockSmashed")
+    The whole repetition is read, the walk from the flagpole to the castle included. The
+    mariostars dataset stops at the flagpole: see ``code/replays/README.md``."""
+    scroll = [256 * page + x for page, x in zip(repvars["xscrollHi"], repvars["xscrollLo"])]
+    return max(scroll) - scroll[0]
 
 
 def summary(repvars: dict, events) -> dict:
     """The game's fields of a repetition's ``_summary.json``."""
     duration = len(repvars["score"]) / FRAME_RATE
-    distance = _calculate_distance_traveled(repvars)
+    distance = distance_traveled(repvars)
     return {
-        "ScoreGained": repvars["score"][-1] - repvars["score"][0],
-        "LivesLost": repvars["lives"][0] - repvars["lives"][-1],
-        "HitsTaken": hits_taken(events),
-        "EnemiesDefeated": count_kills(repvars),
-        "CoinsCollected": repvars["coins"][-1] - repvars["coins"][0],
-        "PowerupsCollected": count_powerups_collected(repvars),
-        "BricksSmashed": bricks_smashed(events),
+        # `score` holds the digits on screen without the last one, which is always 0.
+        "ScoreGained": 10 * (repvars["score"][-1] - repvars["score"][0]),
+        "LivesLost": lives_lost(repvars["lives"]),
+        **{field: count_rows(events, *names) for field, names in SUMMARY_COUNTS.items()},
         "DistanceTraveled": distance,
         "AverageSpeed": distance / duration,
     }
